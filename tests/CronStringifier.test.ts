@@ -1,4 +1,5 @@
 import { CronExpressionParser } from '../src/CronExpressionParser';
+import { CronStringifier } from '../src/CronStringifier';
 import { CronDayOfWeek, DayOfWeekRange } from '../src/fields';
 
 describe('CronStringifier', () => {
@@ -28,5 +29,10 @@ describe('CronStringifier', () => {
   test('a day of week from outside the collection leaves out a 7', () => {
     const { fields } = CronExpressionParser.parse('0 0 * * 1-5');
     expect(fields.stringifyField(new CronDayOfWeek([1, 7]))).toBe('1');
+  });
+
+  test('stringify leaves out seconds when no argument is passed', () => {
+    const { fields } = CronExpressionParser.parse('30 5 4 * * *');
+    expect(new CronStringifier(fields).stringify()).toBe('5 4 * * *');
   });
 });
