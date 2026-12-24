@@ -245,7 +245,8 @@ export class CronFieldCollection {
   }
 
   /**
-   * Returns a string representation of the cron fields.
+   * Returns a string representation of one cron field. A day of month is measured against the months of this
+   * set of fields.
    * @param {CronField} field - The cron field to stringify
    * @returns {string} - The stringified cron field
    */
