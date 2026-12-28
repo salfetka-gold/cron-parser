@@ -191,11 +191,20 @@ export class CronDate {
   }
 
   /**
-   * Subtracts one hour from the current CronDate.
-   * If the hour is 0, it will subtract one day instead.
+   * Moves to the last second of the previous local hour, or to the near side of a gap.
    */
   subtractHour(): void {
-    this.#date = this.#date.minus({ hours: 1 }).endOf('hour').startOf('second');
+    const from = this.#date;
+    const previous = from.minus({ hours: 1 }).endOf('hour').startOf('second');
+    if (previous.toMillis() < from.toMillis()) {
+      this.#date = previous;
+      return;
+    }
+
+    // Rounding through a gap can go forwards. Project the last second of the previous hour
+    // using the current offset to bracket the jump even when it exceeds an hour.
+    const earlier = from.toMillis() - ((from.minute * 60 + from.second + 1) * 1000 + from.millisecond);
+    this.#moveBeforeOffsetChange(earlier, from);
   }
 
   /**
@@ -389,9 +398,15 @@ export class CronDate {
       return false;
     }
 
-    const { zone, offset } = this.#date;
-    let earlier = Math.floor((this.#date.toMillis() - shift * 60_000) / 1000);
-    let later = Math.floor(this.#date.toMillis() / 1000);
+    this.#moveBeforeOffsetChange(this.#date.toMillis() - shift * 60_000, this.#date);
+    return true;
+  }
+
+  /** Moves to the last second before the offset change bracketed by these instants. */
+  #moveBeforeOffsetChange(earlierMs: number, date: DateTime): void {
+    const { zone, offset } = date;
+    let earlier = Math.floor(earlierMs / 1000);
+    let later = Math.floor(date.toMillis() / 1000);
     while (later - earlier > 1) {
       const middle = Math.floor((earlier + later) / 2);
       if (zone.offset(middle * 1000) === offset) {
@@ -401,7 +416,6 @@ export class CronDate {
       }
     }
     this.#date = DateTime.fromMillis(earlier * 1000, { zone });
-    return true;
   }
 
   /**
@@ -554,6 +568,41 @@ export class CronDate {
    */
   setMinutes(m: number): void {
     this.#set('minute', m);
+  }
+
+  /**
+   * Primarily for internal use. Moves to the requested minute and second in the search direction.
+   * If hoursLength is supplied, steps one hour first, using it for applyDateOperation's DST handling.
+   */
+  stepToMinute(minute: number, second: number, op: DateMathOp, hoursLength?: number): void {
+    const from = this.#date;
+    if (hoursLength !== undefined) {
+      this.applyDateOperation(op, TimeUnit.Hour, hoursLength);
+    }
+    if (op === DateMathOp.Add) {
+      this.setMinutes(minute);
+      this.setSeconds(second);
+      return;
+    }
+
+    const date = this.#date;
+    // A backward hour step can end partway through the hour. Keep that boundary for rematching.
+    if (minute < date.minute || (minute === date.minute && second < date.second)) {
+      const previous = date.set({ minute, second });
+      if (previous.toMillis() >= date.toMillis()) {
+        const elapsed = ((date.minute - minute) * 60 + date.second - second) * 1000;
+        this.#moveBeforeOffsetChange(date.toMillis() - elapsed, date);
+      } else {
+        this.#date = previous;
+      }
+    }
+
+    // Do not skip the rest of the first pass when a step leaves the repeated interval.
+    if (this.#date.offset > from.offset) {
+      const previous = this.#date;
+      this.#date = from;
+      if (!this.skipRepeatedTime()) this.#date = previous;
+    }
   }
 
   /**

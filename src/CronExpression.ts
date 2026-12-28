@@ -169,34 +169,18 @@ export class CronExpression {
    * @private
    */
   #moveToNextMinute(currentDate: CronDate, dateMathVerb: DateMathOp, reverse: boolean): void {
-    if (reverse && this.#checkDstTransition(currentDate)) {
-      const target = new CronDate(currentDate);
-      this.#stepToNextMinute(target, dateMathVerb, reverse);
-      if (target.getUTCOffset() > currentDate.getUTCOffset() && currentDate.skipRepeatedTime()) {
-        return;
-      }
-    }
-
-    this.#stepToNextMinute(currentDate, dateMathVerb, reverse);
-  }
-
-  #stepToNextMinute(currentDate: CronDate, dateMathVerb: DateMathOp, reverse: boolean): void {
     const minutes = this.#fields.minute.values as number[];
     const seconds = this.#fields.second.values as number[];
 
     const currentMinute = currentDate.getMinutes();
     const nextMinute = this.#fields.minute.findNearestValue(currentMinute, reverse);
 
-    if (nextMinute !== null) {
-      currentDate.setMinutes(nextMinute);
-      currentDate.setSeconds(this.#getMinOrMax(seconds, reverse));
-      return;
-    }
-
-    // Roll over to the next/previous hour and start from the min/max allowed minute/second.
-    currentDate.applyDateOperation(dateMathVerb, TimeUnit.Hour, this.#fields.hour.values.length);
-    currentDate.setMinutes(this.#getMinOrMax(minutes, reverse));
-    currentDate.setSeconds(this.#getMinOrMax(seconds, reverse));
+    currentDate.stepToMinute(
+      nextMinute ?? this.#getMinOrMax(minutes, reverse),
+      this.#getMinOrMax(seconds, reverse),
+      dateMathVerb,
+      nextMinute === null ? this.#fields.hour.values.length : undefined,
+    );
   }
 
   /**
@@ -487,6 +471,8 @@ export class CronExpression {
     // On DST transition days, setting the hour directly can land on a non-existent/repeated local time,
     // which breaks the existing DST handling that relies on `applyDateOperation()` to set `dstStart/dstEnd`.
     // For those days, fall back to stepping hour-by-hour to preserve correctness.
+    const minute = this.#getMinOrMax(this.#fields.minute.values as number[], reverse);
+    const second = this.#getMinOrMax(this.#fields.second.values as number[], reverse);
     if (this.#checkDstTransition(currentDate)) {
       const steps = reverse ? currentHour - nextHour : nextHour - currentHour;
       for (let i = 0; i < steps; i++) {
@@ -495,11 +481,15 @@ export class CronExpression {
         if (!reverse && currentDate.getHours() >= nextHour) break;
         if (reverse && currentDate.getHours() <= nextHour) break;
       }
+      if (reverse) {
+        currentDate.stepToMinute(minute, second, dateMathVerb);
+        return false;
+      }
     } else {
       currentDate.setHours(nextHour);
     }
-    currentDate.setMinutes(this.#getMinOrMax(this.#fields.minute.values as number[], reverse));
-    currentDate.setSeconds(this.#getMinOrMax(this.#fields.second.values as number[], reverse));
+    currentDate.setMinutes(minute);
+    currentDate.setSeconds(second);
     return false;
   }
 

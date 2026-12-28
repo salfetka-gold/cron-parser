@@ -878,6 +878,60 @@ describe('CronExpression', () => {
     });
   });
 
+  describe.each([
+    ['America/Caracas', '45 2 * * *', '2016-05-01T08:13:00Z', ['2016-04-30T07:15:00.000Z']],
+    ['America/Caracas', '15,45 2 * * *', '2016-05-01T07:10:00Z', ['2016-05-01T06:45:00.000Z']],
+    [
+      'America/Caracas',
+      '30 3 * * *',
+      '2016-05-01T08:01:00Z',
+      ['2016-05-01T07:30:00.000Z', '2016-04-30T08:00:00.000Z'],
+    ],
+    ['Australia/Lord_Howe', '25,59 1,2 * * *', '2026-10-03T15:35:00Z', ['2026-10-03T15:29:00.000Z']],
+    [
+      'Australia/Lord_Howe',
+      '45 * * * *',
+      '2026-10-03T16:04:23Z',
+      ['2026-10-03T15:45:00.000Z', '2026-10-03T15:15:00.000Z'],
+    ],
+    [
+      'Pacific/Chatham',
+      '*/20 * * * *',
+      '2026-09-26T14:20:00Z',
+      ['2026-09-26T14:15:00.000Z', '2026-09-26T13:55:00.000Z', '2026-09-26T13:35:00.000Z'],
+    ],
+    ['Pacific/Chatham', '47 2 * * *', '2026-09-26T14:54:00Z', ['2026-09-25T14:02:00.000Z']],
+    ['Pacific/Chatham', '44 2 * * *', '2026-09-26T14:00:00Z', ['2026-09-26T13:59:00.000Z']],
+    [
+      'Asia/Pyongyang',
+      '31 0 * * *',
+      '2018-05-05T10:23:00Z',
+      ['2018-05-04T15:31:00.000Z', '2018-05-03T16:01:00.000Z'],
+    ],
+    ['Antarctica/Casey', '9,27,44,59 * * * *', '2020-10-03T16:01:00Z', ['2020-10-03T15:59:00.000Z']],
+  ])('prev across a forward offset change in %s for %s from %s', (tz, expression, start, expected) => {
+    test('fresh iterators', () => {
+      let currentDate = start;
+      for (const previous of expected) {
+        expect(CronExpressionParser.parse(expression, { tz, currentDate }).prev().toISOString()).toBe(previous);
+        currentDate = previous;
+      }
+    });
+
+    test('chained calls', () => {
+      const interval = CronExpressionParser.parse(expression, { tz, currentDate: start });
+      expect(expected.map(() => interval.prev().toISOString())).toEqual(expected);
+    });
+  });
+
+  test('prev can step across a backward offset change when starting after the repeated interval', () => {
+    const interval = CronExpressionParser.parse('10 * * * *', {
+      tz: 'Australia/Lord_Howe',
+      currentDate: '2025-04-05T15:32:00Z',
+    });
+    expect(interval.prev().toISOString()).toBe('2025-04-05T14:10:00.000Z');
+  });
+
   describe('DST handling - America/Havana (fall-back at midnight)', () => {
     test('should keep the first copy of a time repeated by a midnight fall-back', () => {
       const interval = CronExpressionParser.parse('30 0 * * *', {

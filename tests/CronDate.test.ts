@@ -2,6 +2,15 @@ import { CronDate, TimeUnit } from '../src/CronDate';
 import { DateTime } from 'luxon';
 
 describe('CronDate', () => {
+  test.each([
+    ['Pacific/Chatham', '2026-09-26T14:06:04.000Z', '2026-09-26T13:59:59.000Z'],
+    ['Antarctica/Casey', '2020-10-03T16:01:00.000Z', '2020-10-03T16:00:59.000Z'],
+  ])('subtractHour in %s from %s stops before the offset change', (tz, start, expected) => {
+    const date = new CronDate(start, tz);
+    date.subtractHour();
+    expect(date.toISOString()).toBe(expected);
+  });
+
   test('is the last weekday of the month', () => {
     // Last monday of september
     expect(new CronDate(new Date(2021, 8, 27)).isLastWeekdayOfMonth()).toBeTruthy();
